@@ -85,7 +85,9 @@ npm start
 | `DELETE` | `/api/templates/:id` | Delete custom template |
 | `POST` | `/api/pdf/parse-excel` | Upload `.xlsx` or `.csv` file and extract records |
 | `GET` | `/api/pdf/sample-excel` | Download formatted sample Excel spreadsheet |
-| `POST` | `/api/pdf/preview-html` | Render populated HTML for live UI preview |
-| `POST` | `/api/pdf/generate-single` | Generate & download a single PDF file |
+| `POST` | `/api/pdf/preview-html` | Render populated HTML for live UI preview (supports `showHighlights: false`) |
+| `POST` | `/api/pdf/generate-single` | Generate & download a single PDF file (or pass `format: 'docx'` for Word) |
+| `POST` | `/api/pdf/generate-single-docx` | Generate & download a single Word (.docx) file without highlights |
 | `POST` | `/api/pdf/generate-batch-zip` | Generate all PDFs and stream as a ZIP archive |
+| `POST` | `/api/pdf/generate-batch-docx-zip` | Generate all Word (.docx) files without highlights and stream as a ZIP archive |
 

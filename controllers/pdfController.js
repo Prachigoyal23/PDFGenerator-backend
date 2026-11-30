@@ -8,6 +8,11 @@ const {
   generateSinglePdf,
   generateBatchZipStream,
 } = require('../services/pdfService');
+const {
+  stripHighlights,
+  generateSingleDocx,
+  generateBatchDocxZipStream,
+} = require('../services/docxService');
 const defaultTemplates = require('../templates/defaultTemplates');
 const Template = require('../models/Template');
 const GenerationJob = require('../models/GenerationJob');
@@ -109,11 +114,14 @@ const downloadSampleExcel = async (req, res) => {
  */
 const previewHtml = async (req, res) => {
   try {
-    const { templateId, customTemplate, record } = req.body;
+    const { templateId, customTemplate, record, showHighlights = true } = req.body;
     const template = await resolveTemplate(templateId, customTemplate);
     const data = record || template.sampleData || {};
 
-    const html = injectDataIntoTemplate(template.htmlContent, data);
+    let html = injectDataIntoTemplate(template.htmlContent, data);
+    if (showHighlights === false) {
+      html = stripHighlights(html);
+    }
 
     return res.json({
       success: true,
@@ -133,32 +141,79 @@ const previewHtml = async (req, res) => {
 
 /**
  * POST /api/pdf/generate-single
- * Generates and returns a single PDF file
+ * Generates and returns a single PDF (or Word doc if format === 'docx')
  */
 const generateSingle = async (req, res) => {
   try {
-    const { templateId, customTemplate, record } = req.body;
+    const { templateId, customTemplate, record, format } = req.body;
 
     if (!record) {
       return res.status(400).json({
         success: false,
-        message: 'Record data (name, email, phone, amount, etc.) is required.',
+        message: 'Record data is required.',
       });
     }
 
     const template = await resolveTemplate(templateId, customTemplate);
-    const { fileName, pdfBuffer } = await generateSinglePdf(template, record);
 
+    if (format === 'docx' || format === 'word') {
+      const { fileName, docxBuffer } = await generateSingleDocx(template, record);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.setHeader('Content-Length', docxBuffer.length);
+      return res.end(docxBuffer);
+    }
+
+    const { fileName, pdfBuffer } = await generateSinglePdf(template, record);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.setHeader('Content-Length', pdfBuffer.length);
 
     return res.end(pdfBuffer);
   } catch (error) {
-    console.error('Error generating single PDF:', error);
+    console.error('Error generating single document:', error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to generate PDF',
+      message: 'Failed to generate document',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * POST /api/pdf/generate-single-docx
+ * Generates and returns a single Word (.docx) file with no highlights
+ */
+const generateSingleDocxController = async (req, res) => {
+  try {
+    const { templateId, customTemplate, record } = req.body;
+
+    if (!record) {
+      return res.status(400).json({
+        success: false,
+        message: 'Record data is required.',
+      });
+    }
+
+    const template = await resolveTemplate(templateId, customTemplate);
+    const { fileName, docxBuffer } = await generateSingleDocx(template, record);
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', docxBuffer.length);
+
+    return res.end(docxBuffer);
+  } catch (error) {
+    console.error('Error generating single Word document:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to generate Word document',
       error: error.message,
     });
   }
@@ -166,11 +221,11 @@ const generateSingle = async (req, res) => {
 
 /**
  * POST /api/pdf/generate-batch-zip
- * Generates all PDFs from provided records or mapping and streams a ZIP
+ * Generates all documents from provided records and streams a ZIP
  */
 const generateBatchZip = async (req, res) => {
   try {
-    const { templateId, customTemplate, records, mapping } = req.body;
+    const { templateId, customTemplate, records, mapping, format } = req.body;
 
     if (!records || !Array.isArray(records) || records.length === 0) {
       return res.status(400).json({
@@ -180,9 +235,16 @@ const generateBatchZip = async (req, res) => {
     }
 
     const template = await resolveTemplate(templateId, customTemplate);
-
-    // If raw records and mapping were sent, transform them
     const finalRecords = mapping ? transformRowsWithMapping(records, mapping) : records;
+
+    if (format === 'docx' || format === 'word') {
+      const zipFileName = `Generated_Word_Docs_${template.id || 'batch'}_${Date.now()}.zip`;
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${zipFileName}"`);
+
+      const zipStream = await generateBatchDocxZipStream(template, finalRecords);
+      return zipStream.pipe(res);
+    }
 
     const zipFileName = `Generated_PDFs_${template.id || 'batch'}_${Date.now()}.zip`;
 
@@ -215,7 +277,44 @@ const generateBatchZip = async (req, res) => {
     if (!res.headersSent) {
       return res.status(500).json({
         success: false,
-        message: 'Failed to generate batch PDFs',
+        message: 'Failed to generate batch documents',
+        error: error.message,
+      });
+    }
+  }
+};
+
+/**
+ * POST /api/pdf/generate-batch-docx-zip
+ * Generates all Word (.docx) files without highlights and streams a ZIP
+ */
+const generateBatchDocxZipController = async (req, res) => {
+  try {
+    const { templateId, customTemplate, records, mapping } = req.body;
+
+    if (!records || !Array.isArray(records) || records.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Records array is required and must contain at least one item.',
+      });
+    }
+
+    const template = await resolveTemplate(templateId, customTemplate);
+    const finalRecords = mapping ? transformRowsWithMapping(records, mapping) : records;
+
+    const zipFileName = `Generated_Word_Docs_${template.id || 'batch'}_${Date.now()}.zip`;
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${zipFileName}"`);
+
+    const zipStream = await generateBatchDocxZipStream(template, finalRecords);
+    zipStream.pipe(res);
+  } catch (error) {
+    console.error('Error generating batch Word ZIP:', error);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to generate batch Word documents',
         error: error.message,
       });
     }
@@ -227,6 +326,7 @@ module.exports = {
   downloadSampleExcel,
   previewHtml,
   generateSingle,
+  generateSingleDocxController,
   generateBatchZip,
+  generateBatchDocxZipController,
 };
-

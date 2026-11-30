@@ -6,7 +6,9 @@ const {
   downloadSampleExcel,
   previewHtml,
   generateSingle,
+  generateSingleDocxController,
   generateBatchZip,
+  generateBatchDocxZipController,
 } = require('../controllers/pdfController');
 
 // Multer in-memory storage (configurable via MAX_FILE_SIZE_MB in .env)
@@ -37,7 +39,8 @@ router.post('/parse-excel', upload.single('file'), parseExcel);
 router.get('/sample-excel', downloadSampleExcel);
 router.post('/preview-html', previewHtml);
 router.post('/generate-single', generateSingle);
+router.post('/generate-single-docx', generateSingleDocxController);
 router.post('/generate-batch-zip', generateBatchZip);
+router.post('/generate-batch-docx-zip', generateBatchDocxZipController);
 
 module.exports = router;
-
