@@ -13,6 +13,7 @@ const {
   generateSingleDocx,
   generateBatchDocxZipStream,
 } = require('../services/docxService');
+const { normalizeRecord, loadLetterhead } = require('../services/recordNormalizer');
 const defaultTemplates = require('../templates/defaultTemplates');
 const Template = require('../models/Template');
 const GenerationJob = require('../models/GenerationJob');
@@ -46,6 +47,18 @@ const resolveTemplate = async (templateId, customTemplate) => {
 
   // Fallback to first default template
   return defaultTemplates[0];
+};
+
+/**
+ * Normalize a record (aliases + derived values) and add letterhead hooks for the HTML preview/PDF template
+ */
+const prepareRecord = (record) => {
+  const rec = normalizeRecord(record);
+  const img = loadLetterhead();
+  rec.letterhead_css = img
+    ? `background-image: url(data:image/${img.type === 'jpg' ? 'jpeg' : 'png'};base64,${img.data.toString('base64')});`
+    : '';
+  return rec;
 };
 
 /**
@@ -116,7 +129,7 @@ const previewHtml = async (req, res) => {
   try {
     const { templateId, customTemplate, record, showHighlights = true } = req.body;
     const template = await resolveTemplate(templateId, customTemplate);
-    const data = record || template.sampleData || {};
+    const data = prepareRecord(record || template.sampleData || {});
 
     let html = injectDataIntoTemplate(template.htmlContent, data);
     if (showHighlights === false) {
@@ -167,7 +180,7 @@ const generateSingle = async (req, res) => {
       return res.end(docxBuffer);
     }
 
-    const { fileName, pdfBuffer } = await generateSinglePdf(template, record);
+    const { fileName, pdfBuffer } = await generateSinglePdf(template, prepareRecord(record));
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.setHeader('Content-Length', pdfBuffer.length);
@@ -235,7 +248,7 @@ const generateBatchZip = async (req, res) => {
     }
 
     const template = await resolveTemplate(templateId, customTemplate);
-    const finalRecords = mapping ? transformRowsWithMapping(records, mapping) : records;
+    const finalRecords = (mapping ? transformRowsWithMapping(records, mapping) : records).map(prepareRecord);
 
     if (format === 'docx' || format === 'word') {
       const zipFileName = `Generated_Word_Docs_${template.id || 'batch'}_${Date.now()}.zip`;
@@ -300,7 +313,7 @@ const generateBatchDocxZipController = async (req, res) => {
     }
 
     const template = await resolveTemplate(templateId, customTemplate);
-    const finalRecords = mapping ? transformRowsWithMapping(records, mapping) : records;
+    const finalRecords = (mapping ? transformRowsWithMapping(records, mapping) : records).map(prepareRecord);
 
     const zipFileName = `Generated_Word_Docs_${template.id || 'batch'}_${Date.now()}.zip`;
 

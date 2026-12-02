@@ -1,4 +1,5 @@
 const xlsx = require('xlsx');
+const { ALIASES } = require('./recordNormalizer');
 
 /**
  * Standard & Valuation Dynamic Field Keys
@@ -29,7 +30,8 @@ const STANDARD_FIELDS = [
   'bld_dlc_rate', 'bld_dlc_ref', 'gbv', 'ngbv',
   'ngbv_lacs', 'total_mv', 'total_mv_say', 'total_gv',
   'total_gv_lacs', 'total_mv_lacs', 'realisable_value_lacs',
-  'photo_1', 'photo_2'
+  'photo_1', 'photo_2', 'property_type', 'actual_north', 'actual_south', 'actual_east', 'actual_west',
+  'dlc_reference', 'distress_value_in_words', 'area_urban_class'
 ];
 
 /**
@@ -86,9 +88,23 @@ const FIELD_SYNONYMS = {
   total_gv_lacs: ['total gv lacs', 'govt value lacs'],
   total_mv_lacs: ['total mv lacs', 'market value lacs'],
   realisable_value_lacs: ['realisable value lacs', 'realizable value lacs'],
+  bld_item_name: ['building item', 'floor', 'particulars of item'],
+  bld_carpet_area: ['bld plinth val', 'building plinth val', 'carpet area', 'building builtup area'],
+  bld_roof_height: ['roof height'],
+  bld_age: ['age of building', 'building age'],
+  bld_rep_rate: ['replacement rate', 'estimated replacement rate'],
+  bld_rep_cost: ['replacement cost', 'building replacement cost', 'part b', 'part b value'],
+  bld_depr_pct: ['depreciation pct', 'depreciation', 'depreciation percent'],
+  mbld_vlu: ['net building value', 'net value after depreciation', 'building value'],
   photo_1: ['photo 1', 'photo1', 'photo_1', 'site photo 1', 'site photo'],
   photo_2: ['photo 2', 'photo2', 'photo_2', 'site photo 2']
 };
+
+// Merge the shared alias table so auto-mapping recognises the same column names as the generator
+for (const [field, aliases] of Object.entries(ALIASES)) {
+  if (!STANDARD_FIELDS.includes(field)) STANDARD_FIELDS.push(field);
+  FIELD_SYNONYMS[field] = [...new Set([...(FIELD_SYNONYMS[field] || [field.replace(/_/g, ' ')]), ...aliases])];
+}
 
 /**
  * Detect best match for dynamic fields among uploaded Excel headers

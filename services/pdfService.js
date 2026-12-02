@@ -124,7 +124,8 @@ const generateSinglePdf = async (template, recordData) => {
   const renderedHtml = injectDataIntoTemplate(template.htmlContent, recordData);
   const pdfBuffer = await renderHtmlToPdfBuffer(renderedHtml, {
     orientation: template.orientation || 'portrait',
-    pageSize: template.pageSize || 'A4'
+    pageSize: template.pageSize || 'A4',
+    ...(template.margin ? { margin: template.margin } : {})
   });
 
   const sanitizedName = (recordData.name || recordData.owner_name || recordData['Owner Name'] || 'document')
@@ -164,7 +165,8 @@ const generateBatchZipStream = async (template, records) => {
               const renderedHtml = injectDataIntoTemplate(template.htmlContent, record);
               const pdfBuffer = await renderHtmlToPdfBuffer(renderedHtml, {
                 orientation: template.orientation || 'portrait',
-                pageSize: template.pageSize || 'A4'
+                pageSize: template.pageSize || 'A4',
+                ...(template.margin ? { margin: template.margin } : {})
               });
 
               const sanitizedName = (record.name || record.owner_name || record['Owner Name'] || `User_${overallIndex}`)
