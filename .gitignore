@@ -26,3 +26,6 @@ Thumbs.db
 .idea/
 .vscode/
 
+
+# Saved custom templates (user data)
+data/*.json

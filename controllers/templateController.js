@@ -1,9 +1,15 @@
 const Template = require('../models/Template');
 const defaultTemplates = require('../templates/defaultTemplates');
 const { getDBStatus } = require('../config/db');
+const templateStore = require('../services/templateStore');
 
-// In-memory store when MongoDB is not connected
-let memoryTemplates = [...defaultTemplates];
+// Without MongoDB, custom templates persist in data/custom-templates.json (see templateStore).
+const loadTemplates = () => {
+  const custom = templateStore.list();
+  const customIds = new Set(custom.map((t) => t.id));
+  return [...custom, ...defaultTemplates.filter((d) => !customIds.has(d.id))];
+};
+let memoryTemplates = loadTemplates();
 
 /**
  * Get all available templates
@@ -111,6 +117,9 @@ const createTemplate = async (req, res) => {
       );
     }
 
+    // Persist to file (works with or without MongoDB)
+    templateStore.upsert(newTemplate);
+
     // Always update in-memory array
     const existingIndex = memoryTemplates.findIndex(t => t.id === templateId);
     if (existingIndex >= 0) {
@@ -142,6 +151,7 @@ const deleteTemplate = async (req, res) => {
       await Template.deleteOne({ templateId: id });
     }
 
+    templateStore.remove(id);
     memoryTemplates = memoryTemplates.filter(t => t.id !== id);
 
     return res.json({ success: true, message: 'Template deleted successfully' });

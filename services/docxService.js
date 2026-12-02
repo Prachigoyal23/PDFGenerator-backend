@@ -3,6 +3,7 @@ const archiverPkg = require('archiver');
 const { normalizeRecord } = require('./recordNormalizer');
 const { renderDocx } = require('./reportRenderers');
 const spec = require('../templates/reportSpec');
+const { docxBufferToPdf } = require('./docxPdfService');
 
 const createZipArchive = (options = {}) => {
   if (typeof archiverPkg === 'function') return archiverPkg('zip', options);
@@ -56,6 +57,45 @@ const generateSingleDocx = async (template, recordData) => {
 };
 
 /**
+ * Single PDF produced from the Word document itself (same layout, no highlights)
+ */
+const generateSinglePdfFromDocx = async (template, recordData) => {
+  const { fileName, docxBuffer } = await generateSingleDocx(template, recordData);
+  const pdfBuffer = await docxBufferToPdf(docxBuffer);
+  return { fileName: fileName.replace(/\.docx$/i, '.pdf'), pdfBuffer };
+};
+
+/**
+ * Batch PDFs (from Word documents) bundled into a ZIP stream
+ */
+const generateBatchPdfFromDocxZipStream = async (template, records) => {
+  const archive = createZipArchive({ zlib: { level: 6 } });
+  (async () => {
+    try {
+      const CHUNK = 2;
+      for (let i = 0; i < records.length; i += CHUNK) {
+        await Promise.all(
+          records.slice(i, i + CHUNK).map(async (record, k) => {
+            const n = i + k + 1;
+            try {
+              const { fileName, pdfBuffer } = await generateSinglePdfFromDocx(template, record);
+              archive.append(pdfBuffer, { name: `${String(n).padStart(3, '0')}_${fileName}` });
+            } catch (err) {
+              console.error(`Failed to generate PDF for record #${n}:`, err);
+              archive.append(Buffer.from(`Error generating PDF for record #${n}: ${err.message}`), { name: `ERROR_record_${n}.txt` });
+            }
+          })
+        );
+      }
+      await archive.finalize();
+    } catch (e) {
+      archive.destroy(e);
+    }
+  })();
+  return archive;
+};
+
+/**
  * Generate multiple native Word (.docx) documents bundled into a ZIP archive stream
  */
 const generateBatchDocxZipStream = async (template, records) => {
@@ -103,5 +143,7 @@ module.exports = {
   stripHighlights,
   buildValuationDocx,
   generateSingleDocx,
+  generateSinglePdfFromDocx,
+  generateBatchPdfFromDocxZipStream,
   generateBatchDocxZipStream,
 };

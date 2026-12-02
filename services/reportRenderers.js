@@ -187,6 +187,8 @@ const noneBorder = {
   bottom: { style: BorderStyle.NONE, size: 0, color: 'auto' },
   left: { style: BorderStyle.NONE, size: 0, color: 'auto' },
   right: { style: BorderStyle.NONE, size: 0, color: 'auto' },
+  insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'auto' },
+  insideVertical: { style: BorderStyle.NONE, size: 0, color: 'auto' },
 };
 const line = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
 const boxBorder = { top: line, bottom: line, left: line, right: line };
@@ -240,11 +242,11 @@ const cell = (text, data, { border = noneBorder, align, width, span, ...o } = {}
     children: [para(text, data, { align, ...o })],
   });
 
-const mkTable = (rows, width = 100, center = false) =>
+const mkTable = (rows, width = 100, center = false, bordered = false) =>
   new Table({
     width: { size: width, type: WidthType.PERCENTAGE },
     alignment: center ? AlignmentType.CENTER : AlignmentType.LEFT,
-    borders: noneBorder,
+    borders: bordered ? { ...boxBorder, insideHorizontal: line, insideVertical: line } : noneBorder,
     rows,
   });
 
@@ -333,7 +335,7 @@ const docxBlock = async (b, d, ctx) => {
           })
         );
       }
-      return [mkTable(rows, b.width || 100, !!b.border), new Paragraph({ spacing: { before: 60 } })];
+      return [mkTable(rows, b.width || 100, false, !!b.border), new Paragraph({ spacing: { before: 60 } })];
     }
     case 'sig':
       return [

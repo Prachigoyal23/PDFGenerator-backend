@@ -11,8 +11,19 @@ const {
 const {
   stripHighlights,
   generateSingleDocx,
+  generateSinglePdfFromDocx,
+  generateBatchPdfFromDocxZipStream,
   generateBatchDocxZipStream,
 } = require('../services/docxService');
+const { isAvailable: libreOfficeAvailable } = require('../services/docxPdfService');
+
+// The valuation report PDF is converted from the Word file so both outputs look identical.
+let loCache;
+const canUseWordPdf = async (template) => {
+  if (!template || template.id !== 'valuation-report') return false;
+  if (loCache === undefined) loCache = await libreOfficeAvailable();
+  return loCache;
+};
 const { normalizeRecord, loadLetterhead } = require('../services/recordNormalizer');
 const defaultTemplates = require('../templates/defaultTemplates');
 const Template = require('../models/Template');
@@ -40,6 +51,9 @@ const resolveTemplate = async (templateId, customTemplate) => {
         };
       }
     }
+
+    const saved = require('../services/templateStore').find(templateId);
+    if (saved) return saved;
 
     const found = defaultTemplates.find((t) => t.id === templateId);
     if (found) return found;
@@ -152,6 +166,9 @@ const previewHtml = async (req, res) => {
   }
 };
 
+// PDF output never carries the yellow highlight (same as the Word file)
+const cleanForPdf = (tpl) => ({ ...tpl, htmlContent: stripHighlights(tpl.htmlContent) });
+
 /**
  * POST /api/pdf/generate-single
  * Generates and returns a single PDF (or Word doc if format === 'docx')
@@ -180,7 +197,15 @@ const generateSingle = async (req, res) => {
       return res.end(docxBuffer);
     }
 
-    const { fileName, pdfBuffer } = await generateSinglePdf(template, prepareRecord(record));
+    let result;
+    if (await canUseWordPdf(template)) {
+      try {
+        result = await generateSinglePdfFromDocx(template, record);
+      } catch (e) {
+        console.warn('Word->PDF conversion failed, falling back to HTML renderer:', e.message);
+      }
+    }
+    const { fileName, pdfBuffer } = result || (await generateSinglePdf(cleanForPdf(template), prepareRecord(record)));
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.setHeader('Content-Length', pdfBuffer.length);
@@ -264,7 +289,9 @@ const generateBatchZip = async (req, res) => {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${zipFileName}"`);
 
-    const zipStream = await generateBatchZipStream(template, finalRecords);
+    const zipStream = (await canUseWordPdf(template))
+      ? await generateBatchPdfFromDocxZipStream(template, finalRecords)
+      : await generateBatchZipStream(cleanForPdf(template), finalRecords);
     zipStream.pipe(res);
 
     // Save job history in background if DB is connected
