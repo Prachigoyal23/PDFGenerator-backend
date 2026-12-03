@@ -29,3 +29,4 @@ Thumbs.db
 
 # Saved custom templates (user data)
 data/*.json
+data/.jwt-secret

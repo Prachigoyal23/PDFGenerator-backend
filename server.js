@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
 const { connectDB, getDBStatus } = require('./config/db');
+const { requireAuth } = require('./middleware/auth');
+const { seedUsers } = require('./services/authService');
 
 // Load environment variables
 dotenv.config();
@@ -10,7 +12,10 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Connect to MongoDB (with graceful fallback if not available)
-connectDB();
+// After the DB connection attempt, make sure the first user exists
+connectDB()
+  .then(seedUsers)
+  .catch((e) => console.error('[Auth] Startup user setup failed:', e.message));
 
 // Dynamic CORS configuration from .env
 const rawCors = process.env.CORS_ORIGIN || '*';
@@ -39,8 +44,10 @@ app.get('/api/health', (req, res) => {
 });
 
 // Mount Routes
-app.use('/api/templates', require('./routes/templateRoutes'));
-app.use('/api/pdf', require('./routes/pdfRoutes'));
+app.use('/api/auth', require('./routes/authRoutes'));
+// Everything below requires a signed-in user
+app.use('/api/templates', requireAuth, require('./routes/templateRoutes'));
+app.use('/api/pdf', requireAuth, require('./routes/pdfRoutes'));
 
 // 404 Route Handler
 app.use((req, res, next) => {
