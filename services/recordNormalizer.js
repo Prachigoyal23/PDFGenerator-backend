@@ -328,10 +328,12 @@ const normalizeRecord = (input = {}) => {
   if (!isNaN(gv)) set('guideline_value', lacs(gv));
 
   // amounts in words (Excel value wins)
+  // Words are always generated from the number so they can never disagree with the digits
+  // (the Excel "in Words" cells are only used when there is no number to convert).
   const mv = toNumber(rec.market_value);
-  if (!isNaN(mv)) set('market_value_in_words', rupeesInWords(mv * 100000));
+  if (!isNaN(mv)) rec.market_value_in_words = rupeesInWords(mv * 100000);
   const dv = toNumber(rec.distress_value);
-  if (!isNaN(dv)) set('distress_value_in_words', rupeesInWords(dv * 100000));
+  if (!isNaN(dv)) rec.distress_value_in_words = rupeesInWords(dv * 100000);
 
   // plain numbers from Excel -> Indian-grouped amounts
   for (const k of [...AMOUNT_KEYS, 'total_say', 'part_b_value', 'prevailing_market_rate']) if (!blank(rec[k])) rec[k] = formatPlainAmount(k, cleanAmount(rec[k]));

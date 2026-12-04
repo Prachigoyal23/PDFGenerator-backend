@@ -71,7 +71,8 @@ const injectDataIntoTemplate = (htmlContent, data = {}) => {
 
     // Also match sanitized snake_case variant: e.g. "Owner Name" -> {{owner_name}}
     const snakeKey = key.toLowerCase().trim().replace(/[_\W]+/g, '_');
-    if (snakeKey && snakeKey !== key.toLowerCase()) {
+    // a raw column ("Market Value in Words") must never shadow the real normalized key it snake-cases to
+    if (snakeKey && snakeKey !== key.toLowerCase() && !Object.prototype.hasOwnProperty.call(data, snakeKey)) {
       const snakeRegex = new RegExp(`{{\\s*${escapeRegExp(snakeKey)}\\s*}}`, 'gi');
       rendered = rendered.replace(snakeRegex, safeVal);
     }

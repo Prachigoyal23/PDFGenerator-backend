@@ -29,19 +29,19 @@ const spec = [
   { t: 'p', text: '**To,\nThe Manager\n{{bank_name}}\n{{bank_branch}}**', after: 12 },
   {
     t: 'p',
-    text: '**Subject: Valuation of the Immovable Property Owned by {{name}} S/o {{father_name}} Situated at {{address}}**',
+    text: 'Subject: Valuation of the Immovable Property Owned by **{{name}} S/o {{father_name}}** Situated at **{{address}}**',
     after: 10,
   },
   { t: 'p', text: 'Dear Sir,', after: 8 },
   {
     t: 'p',
-    text: 'As desired by you the Property Owned by {{name}} S/o {{father_name}} Situated at {{address}} was inspected by me for the purpose of assessing the present fair market value of the fixed assets in it.',
+    text: 'As desired by you the Property Owned by **{{name}} S/o {{father_name}}** Situated at **{{address}}** was inspected by me for the purpose of assessing the present fair market value of the fixed assets in it.',
     justify: true,
     after: 10,
   },
   {
     t: 'p',
-    text: 'In my opinion the present market value of the said Property is **Rs. {{market_value}} Lacs (Rupees {{market_value_in_words}} Only.)**',
+    text: 'In my opinion the present market value of the said Property is **Rs. {{market_value}} Lacs** (Rupees {{market_value_in_words}} Only.)',
     justify: true,
     after: 10,
   },
@@ -86,16 +86,17 @@ const spec = [
   { t: 'p', text: '**14- Dimensions**', after: 8 },
   {
     t: 'table',
-    head: ['', 'A\nAs per the deed', 'B\nActuals'],
+    // columns line up with the kv rows below: number 6% | label 47% | A starts at 53% (same as the ":" value column)
+    head: ['', '', 'A\nAs per the deed', 'B\nActuals'],
     rows: [
-      ['North', '{{deed_dim_north}}', '{{actual_dim_north}}'],
-      ['South', '{{deed_dim_south}}', '{{actual_dim_south}}'],
-      ['East', '{{deed_dim_east}}', '{{actual_dim_east}}'],
-      ['West', '{{deed_dim_west}}', '{{actual_dim_west}}'],
+      ['', 'North', '{{deed_dim_north}}', '{{actual_dim_north}}'],
+      ['', 'South', '{{deed_dim_south}}', '{{actual_dim_south}}'],
+      ['', 'East', '{{deed_dim_east}}', '{{actual_dim_east}}'],
+      ['', 'West', '{{deed_dim_west}}', '{{actual_dim_west}}'],
     ],
     border: false,
-    boldHead: true,
-    width: 70,
+    widths: [6, 47, 20, 27],
+    width: 100,
   },
   { t: 'gap', size: 10 },
   {
