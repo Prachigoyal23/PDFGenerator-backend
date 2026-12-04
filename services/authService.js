@@ -110,6 +110,7 @@ const listUsers = async () => {
 // Run once after the DB connection attempt:
 //  1) bring existing file users into an empty database, 2) optionally create the first user from env
 const seedUsers = async () => {
+  console.log(`[Auth] Users in ${getDBStatus() ? 'MongoDB' : 'local file'}: ${await countUsers()}`);
   if (getDBStatus() && (await User.countDocuments()) === 0) {
     const fromFile = readFileUsers();
     if (fromFile.length) {

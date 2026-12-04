@@ -13,7 +13,7 @@ const connectDB = async () => {
       serverSelectionTimeoutMS: 10000, // Atlas can take a few seconds to answer
     });
     isConnected = true;
-    console.log(`[MongoDB] Connected successfully: ${conn.connection.host}`);
+    console.log(`[MongoDB] Connected successfully: host=${conn.connection.host} database=${conn.connection.name}`);
   } catch (error) {
     isConnected = false;
     console.warn(`[MongoDB] Warning: Could not connect to MongoDB at ${maskUri(mongoURI)}`);
