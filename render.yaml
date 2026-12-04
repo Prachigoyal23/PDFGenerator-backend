@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: pdfgenerator-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false        # paste your Atlas connection string in the Render dashboard
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false        # your Vercel URL, e.g. https://your-app.vercel.app
+      - key: ADMIN_USERNAME
+        sync: false        # first-start account (optional if the user already exists in Atlas)
+      - key: ADMIN_PASSWORD
+        sync: false

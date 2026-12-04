@@ -9,6 +9,8 @@ const { seedUsers } = require('./services/authService');
 dotenv.config();
 
 const app = express();
+// Behind Render's proxy: use the real client IP (login lockout is per IP)
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
 // Connect to MongoDB (with graceful fallback if not available)
@@ -29,7 +31,7 @@ connectDB()
 
 // Dynamic CORS configuration from .env
 const rawCors = process.env.CORS_ORIGIN || '*';
-const allowedOrigins = rawCors === '*' ? '*' : rawCors.split(',').map((o) => o.trim());
+const allowedOrigins = rawCors === '*' ? '*' : rawCors.split(',').map((o) => o.trim().replace(/\/+$/, ''));
 
 app.use(
   cors({
