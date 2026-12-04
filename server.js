@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
-const { connectDB, getDBStatus } = require('./config/db');
+const { connectDB, getDBStatus, dbReady, dbConfigured } = require('./config/db');
 const { requireAuth } = require('./middleware/auth');
 const { seedUsers } = require('./services/authService');
 
@@ -53,6 +53,17 @@ app.get('/api/health', (req, res) => {
     timestamp: new Date().toISOString(),
     database: getDBStatus() ? 'connected' : 'in-memory-fallback',
   });
+});
+
+// Never answer before the database is ready (cold start on free hosting), and
+// never silently fall back to local files in production when a database is configured.
+app.use('/api', async (req, res, next) => {
+  if (req.path === '/health') return next();
+  await dbReady();
+  if (process.env.NODE_ENV === 'production' && dbConfigured() && !getDBStatus()) {
+    return res.status(503).json({ success: false, message: 'The database is temporarily unavailable. Please try again in a moment.' });
+  }
+  return next();
 });
 
 // Mount Routes

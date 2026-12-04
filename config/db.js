@@ -1,11 +1,17 @@
 const mongoose = require('mongoose');
 
 let isConnected = false;
+let readyPromise = null;
 
 // Never print the database password in logs
 const maskUri = (uri) => String(uri).replace(/(:\/\/[^:/@]+:)[^@]*@/, '$1***@');
 
-const connectDB = async () => {
+const connectDB = () => {
+  readyPromise = doConnect();
+  return readyPromise;
+};
+
+const doConnect = async () => {
   const mongoURI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/pdf_generator';
 
   try {
@@ -22,7 +28,14 @@ const connectDB = async () => {
   }
 };
 
-const getDBStatus = () => isConnected;
+// Live state: false while connecting or if the connection drops (mongoose reconnects by itself)
+const getDBStatus = () => isConnected && mongoose.connection.readyState === 1;
 
-module.exports = { connectDB, getDBStatus };
+// Resolves once the first connection attempt has finished
+const dbReady = () => readyPromise || Promise.resolve();
+
+// True when a real database URL was provided (hosting)
+const dbConfigured = () => Boolean(process.env.MONGODB_URI);
+
+module.exports = { connectDB, getDBStatus, dbReady, dbConfigured };
 
