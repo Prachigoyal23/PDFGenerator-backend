@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const xlsx = require('xlsx');
 const { ALIASES } = require('./recordNormalizer');
 
@@ -71,11 +73,11 @@ const FIELD_SYNONYMS = {
   deed_south: ['deed south', 'boundaries deed south', 'sale deed south'],
   deed_east: ['deed east', 'boundaries deed east', 'sale deed east'],
   deed_west: ['deed west', 'boundaries deed west', 'sale deed west'],
-  actual_north: ['actual north', 'boundaries actual north'],
-  actual_south: ['actual south', 'boundaries actual south'],
-  actual_east: ['actual east', 'boundaries actual east'],
-  actual_west: ['actual west', 'boundaries actual west'],
-  extent_site: ['extent of the site', 'extent site', 'site extent', 'extent'],
+  actual_north: ['boundaries actual north'],
+  actual_south: ['boundaries actual south'],
+  actual_east: ['boundaries actual east'],
+  actual_west: ['boundaries actual west'],
+  extent_site: ['extent of site', 'extent of the site', 'extent site', 'site extent', 'extent'],
   plot_area: ['plot area', 'total extant of the plot', 'total extent of the plot', 'total plot area'],
   market_rate: ['market rate', 'market rate per sqmt', 'prevailing market rate'],
   gdl_rate: ['gdl rate', 'guideline rate', 'guideline rate per sqmt', 'dlc rate'],
@@ -142,10 +144,82 @@ const autoDetectMapping = (headers) => {
 };
 
 /**
+ * Display text of a cell: dates -> dd-mm-yyyy, percentages/numbers as formatted in Excel.
+ */
+const cellText = (cell) => {
+  if (!cell || cell.v === undefined || cell.v === null) return '';
+  if (cell.t === 'n' && typeof cell.w === 'string' && /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(cell.w)) {
+    const d = xlsx.SSF.parse_date_code(cell.v);
+    if (d) return `${String(d.d).padStart(2, '0')}-${String(d.m).padStart(2, '0')}-${d.y}`;
+  }
+  if (cell.t === 'd' && cell.v instanceof Date) {
+    const d = cell.v;
+    return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+  }
+  if (cell.t === 'n') return String(cell.w ?? cell.v).trim();
+  return String(cell.v).trim();
+};
+
+/**
+ * New Excel format: one report per sheet, laid out vertically
+ *   col A = field label, col B = value, col C = unit (optional); section headers have no value.
+ * Detected when the sheet has at most 3 used columns and most column-A labels are known fields.
+ * Returns a single record keyed by label (repeated labels get a " (2)" suffix), or null.
+ */
+// The new sheet repeats some labels (e.g. "Actual North" is a dimension, the boundary rows carry a long prefix).
+// Map them to unambiguous column names (same names the old row-per-record sheet used).
+const canonLabel = (label) => {
+  const dir = '(north|south|east|west)';
+  let m = label.match(new RegExp(`^Boundaries of the property \\(as per sale deed\\)\\s*${dir}$`, 'i'));
+  if (m) return `Deed ${m[1]}`;
+  m = label.match(new RegExp(`^Boundaries of the property \\(as per actual\\)\\s*${dir}$`, 'i'));
+  if (m) return `Actual ${m[1]}`;
+  m = label.match(new RegExp(`^As per the deed\\s*${dir}$`, 'i'));
+  if (m) return `Deed Dim ${m[1]}`;
+  m = label.match(new RegExp(`^Actual\\s*${dir}$`, 'i'));
+  if (m) return `Actual Dim ${m[1]}`;
+  return label;
+};
+
+const parseVerticalSheet = (worksheet) => {
+  const ref = worksheet['!ref'];
+  if (!ref) return null;
+  const range = xlsx.utils.decode_range(ref);
+  // declared range can include empty formatted columns, so look at cells that really hold data
+  let usedCols = 0;
+  for (const addr of Object.keys(worksheet)) {
+    if (addr[0] === '!' || worksheet[addr].v === undefined || String(worksheet[addr].v).trim() === '') continue;
+    usedCols = Math.max(usedCols, xlsx.utils.decode_cell(addr).c + 1);
+  }
+  if (usedCols > 3 || range.e.r < 5) return null;
+
+  const labels = [];
+  for (let r = range.s.r; r <= range.e.r; r++) {
+    const a = worksheet[xlsx.utils.encode_cell({ r, c: 0 })];
+    if (a && String(a.v).trim()) labels.push({ r, label: canonLabel(String(a.v).replace(/\s+/g, ' ').trim()) });
+  }
+  if (labels.length < 8) return null;
+  const known = Object.keys(autoDetectMapping(labels.map((l) => l.label))).length;
+  if (known < 3) return null;
+
+  const record = {};
+  const seen = {};
+  for (const { r, label } of labels) {
+    const value = cellText(worksheet[xlsx.utils.encode_cell({ r, c: 1 })]);
+    const unit = cellText(worksheet[xlsx.utils.encode_cell({ r, c: 2 })]);
+    seen[label] = (seen[label] || 0) + 1;
+    const key = seen[label] > 1 ? `${label} (${seen[label]})` : label;
+    // section headers (GENERAL, PART-A ...) carry no value; keep every label as a column so it can be mapped
+    record[key] = unit && value ? `${value} ${unit}` : value;
+  }
+  return record;
+};
+
+/**
  * Parse an Excel or CSV file buffer
  */
 const parseExcelBuffer = (buffer) => {
-  const workbook = xlsx.read(buffer, { type: 'buffer', cellDates: true });
+  const workbook = xlsx.read(buffer, { type: 'buffer' });
 
   if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
     throw new Error('Excel file has no sheets.');
@@ -154,8 +228,15 @@ const parseExcelBuffer = (buffer) => {
   const sheetName = workbook.SheetNames[0];
   const worksheet = workbook.Sheets[sheetName];
 
-  // Convert to JSON array of objects
-  const rawRows = xlsx.utils.sheet_to_json(worksheet, { defval: '', raw: false });
+  // New vertical (Label | Value | Unit) layout -> a single record
+  const vertical = parseVerticalSheet(worksheet);
+  let rawRows;
+  if (vertical) {
+    rawRows = [vertical];
+  } else {
+    // Classic layout: header row + one record per row
+    rawRows = xlsx.utils.sheet_to_json(worksheet, { defval: '', raw: false });
+  }
 
   if (rawRows.length === 0) {
     throw new Error('Excel sheet is empty or contains no data rows.');
@@ -167,6 +248,7 @@ const parseExcelBuffer = (buffer) => {
 
   return {
     sheetName,
+    layout: vertical ? 'vertical' : 'rows',
     totalRows: rawRows.length,
     headers,
     suggestedMapping,
@@ -209,6 +291,13 @@ const transformRowsWithMapping = (rows, mapping = {}) => {
  */
 const generateSampleExcel = (templateId = 'valuation-report') => {
   if (templateId === 'valuation-report') {
+    // New vertical format (Label | Value | Unit) - ship the reference workbook as-is
+    const samplePath = path.join(__dirname, '..', 'assets', 'samples', 'Valuation_Report_Dynamic_Data_Sample.xlsx');
+    if (fs.existsSync(samplePath)) return fs.readFileSync(samplePath);
+  }
+
+  if (templateId === 'valuation-report') {
+    // Legacy fallback: one row per report
     const valuationRows = [
       {
         'Report No': 'A&V/VEASB/2026-27/03',

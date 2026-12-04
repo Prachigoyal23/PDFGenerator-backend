@@ -14,30 +14,51 @@ const snake = (s) => String(s).toLowerCase().trim().replace(/[_\W]+/g, '_').repl
 
 // report field -> alternative Excel column names (any case / spacing / underscore)
 const ALIASES = {
+  purpose: ['purpose for which the valuation', 'purpose of valuation'],
+  extent_considered: ['extent of site considered for valuation', 'extent considered'],
+  occupied_by: ['whether occupied by the owner tenant', 'occupancy'],
+  tenure: ['is it freehold or leasehold land', 'freehold or leasehold'],
+  area_economic_class: ['high middle poor'],
+  area_urban_class: ['urban semi urban rural'],
+  corner_or_intermediate: ['corner or intermitted', 'corner or intermittent'],
+  spec_wiring: ['type of wiring'],
+  spec_foundation: ['foundation'],
+  spec_basement: ['basement'],
+  spec_rcc: ['rcc work'],
+  spec_plaster: ['plastering'],
+  spec_flooring: ['flooring skirting dadoing'],
+  spec_special_finish: ['special finish as marble granite wooden paneling drills etc'],
+  spec_roofing: ['roofing including weather proof course'],
+  spec_drainage: ['drainage'],
+  realisable_pct: ['realisable value decrase', 'realisable value decrease', 'realisable value pct'],
+  distress_pct: ['distress value decrase', 'distress value decrease', 'distress value pct'],
+  realisable_val_clean: ['realisable value 2'],
+  distress_val_clean: ['distress value 2'],
+  total_say: ['total market value say', 'total mv say'],
   name: ['owner name'],
   property_type: ['type of property', 'property kind'],
   bld_type: ['building type', 'type of building'],
-  bld_construction: ['building construction', 'type of construction'],
+  bld_construction: ['building construction', 'type of construction', 'building type of construction'],
   bld_year: ['year of construction', 'year built', 'construction year'],
-  bld_floors_height: ['floors and height', 'floors height', 'number of floors'],
+  bld_floors_height: ['floors and height', 'floors height', 'number of floors', 'number of floors and height'],
   bld_plinth_area: ['plinth area floorwise', 'plinth area floor wise', 'plinth area floor-wise'],
   bld_ext_condition: ['exterior condition', 'exterior'],
   bld_int_condition: ['interior condition', 'interior'],
-  bld_layout_date: ['layout date', 'date of issue of layout'],
-  bld_authority: ['plan issuing authority', 'map issuing authority'],
-  bld_authenticity: ['plan authenticity', 'map authenticity'],
+  bld_layout_date: ['layout date', 'date of issue of layout', 'date of issue and validity of layout'],
+  bld_authority: ['plan issuing authority', 'map issuing authority', 'approved plan issuing authority'],
+  bld_authenticity: ['plan authenticity', 'map authenticity', 'plan authenticity genuineness'],
   spec_superstructure: ['super structure', 'superstructure'],
   spec_doors_windows: ['doors and windows', 'doors windows', 'joinery'],
-  spec_elec_class: ['electrical class', 'class of fittings'],
+  spec_elec_class: ['electrical class', 'class of fittings', 'type of wiring electrical class'],
   spec_elec_light: ['light points', 'number of light points'],
   spec_elec_fan: ['fan points'],
   spec_elec_plug: ['spare plug points', 'plug points'],
-  spec_plumb_closets: ['plumbing closets', 'water closets'],
-  spec_plumb_basins: ['plumbing basins', 'wash basins'],
-  spec_plumb_urinals: ['plumbing urinals', 'urinals'],
-  spec_plumb_tubs: ['plumbing tubs', 'bath tubs'],
-  spec_plumb_taps: ['plumbing taps', 'water meters taps'],
-  spec_plumb_fixtures: ['plumbing fixtures', 'other fixtures'],
+  spec_plumb_closets: ['plumbing closets', 'water closets', 'no of water closets and their type'],
+  spec_plumb_basins: ['plumbing basins', 'wash basins', 'no of wash basins'],
+  spec_plumb_urinals: ['plumbing urinals', 'urinals', 'no of urinals'],
+  spec_plumb_tubs: ['plumbing tubs', 'bath tubs', 'no of bath tubs'],
+  spec_plumb_taps: ['plumbing taps', 'water meters taps', 'water meters taps etc'],
+  spec_plumb_fixtures: ['plumbing fixtures', 'other fixtures', 'any other fixtures'],
   bld_carpet_area: ['bld plinth val', 'building plinth val', 'plinth area sqm', 'carpet area'],
   bld_roof_height: ['roof height'],
   bld_age: ['age of building', 'building age'],
@@ -53,7 +74,7 @@ const ALIASES = {
   ngbv_lacs: ['ngbv lacs'],
   land_mv: ['land market value', 'market value of land'],
   land_gdv: ['land guideline value', 'guideline value of land'],
-  total_val: ['total market value', 'total market value say', 'total mv say', 'total mv'],
+  total_val: ['total market value', 'total mv'],
   total_gv_clean: ['total guideline value', 'total gv'],
   guideline_value: ['guide line value', 'total gv lacs', 'govt value lacs'],
   market_value: ['total mv lacs', 'market value lacs'],
@@ -72,6 +93,21 @@ const DEFAULTS = {
   bank_branch: 'Branch Sheopur',
   valuer_name: 'VIPIN NAGAR',
   place: 'Sheopur (M.P.)',
+  purpose: 'To determine the fair market value of the Prop. For security against Bank loan',
+  extent_considered: '14b',
+  occupied_by: 'Occupied by Owners',
+  tenure: 'Free Hold',
+  spec_wiring: 'Yes',
+  spec_foundation: 'Yes',
+  spec_basement: 'No',
+  spec_rcc: 'Yes',
+  spec_plaster: 'Yes',
+  spec_flooring: 'Yes',
+  spec_special_finish: 'Yes',
+  spec_roofing: 'Yes',
+  spec_drainage: 'N.A.',
+  realisable_pct: '5%',
+  distress_pct: '10%',
 };
 
 /* -------------------------------- number helpers ------------------------------- */
@@ -128,6 +164,32 @@ const AMOUNT_KEYS = [
 ];
 const cleanAmount = (v) => String(v).replace(/^\s*rs\.?\s*/i, '').replace(/\s*\/-\s*$/, '').trim();
 
+// "5%", "0.05", "5" -> "5%"  (fraction <= 1 is treated as a percentage, like Excel's 5% cell)
+const normPct = (v, fallback) => {
+  if (blank(v)) return fallback;
+  const str = String(v).trim();
+  const n = toNumber(str);
+  if (isNaN(n)) return fallback;
+  if (/%/.test(str)) return `${+n.toFixed(2)}%`;
+  return `${+(n <= 1 ? n * 100 : n).toFixed(2)}%`;
+};
+
+// 210000 -> "2,10,000" (rates), 4735500 -> "47,35,500.00" (amounts); already formatted values are untouched
+const groupInt = (n) => money(n).replace(/\.00$/, '');
+const RATE_KEYS = ['prevailing_market_rate', 'market_rate', 'gdl_rate', 'bld_dlc_rate', 'bld_rep_rate'];
+const formatPlainAmount = (key, v) => {
+  if (!/^\s*\d+(\.\d+)?\s*$/.test(String(v))) return v;
+  const n = parseFloat(v);
+  return RATE_KEYS.includes(key) && Number.isInteger(n) ? groupInt(n) : money(n);
+};
+
+// "5.10 m & 5.10 m." -> ["5.10 m", "5.10 m"]
+const splitDims = (v) =>
+  String(v ?? '')
+    .split('&')
+    .map((x) => x.replace(/\.\s*$/, '').trim())
+    .filter(Boolean);
+
 /* ---------------------------------- normalize ---------------------------------- */
 
 const normalizeRecord = (input = {}) => {
@@ -161,6 +223,33 @@ const normalizeRecord = (input = {}) => {
 
   for (const k of AMOUNT_KEYS) if (!blank(rec[k])) rec[k] = cleanAmount(rec[k]);
   for (const [k, v] of Object.entries(DEFAULTS)) set(k, v);
+
+  // units/prefixes the template already prints
+  for (const k of ['extent_site', 'plot_area']) {
+    if (!blank(rec[k])) rec[k] = String(rec[k]).replace(/\s*sq\.?\s*m(?:t|tr|eters?)?\.?\s*$/i, '').trim();
+  }
+  if (!blank(rec.dlc_reference)) rec.dlc_reference = String(rec.dlc_reference).replace(/^\s*rate adopted from\s*/i, '').trim();
+  if (!blank(rec.bld_dlc_ref)) rec.bld_dlc_ref = String(rec.bld_dlc_ref).replace(/\s*\.\s*$/, '').trim();
+  for (const k of ['market_value_in_words', 'distress_value_in_words']) {
+    if (!blank(rec[k])) rec[k] = String(rec[k]).replace(/^\s*rupees\s+/i, '').replace(/[\s.]*only[\s.]*$/i, '').trim();
+  }
+  rec.realisable_pct = normPct(rec.realisable_pct, '5%');
+  rec.distress_pct = normPct(rec.distress_pct, '10%');
+  if (!blank(rec.bld_depr_pct)) rec.bld_depr_pct = normPct(rec.bld_depr_pct, rec.bld_depr_pct);
+
+  // building text derived from other columns when not given
+  set('bld_floors_height', !blank(rec.bld_roof_height) ? `G.F ${String(rec.bld_roof_height).trim()},` : '');
+  set('bld_plinth_area', !blank(rec.bld_carpet_area) ? `G.F (${String(rec.bld_carpet_area).replace(/\s*sq\.?\s*m\.?$/i, '').trim()} sqm)` : '');
+
+  // boundary dimensions default to the plot size (N&S / E&W)
+  const ns = splitDims(rec.plot_size_north_south);
+  const ew = splitDims(rec.plot_size_east_west);
+  for (const pre of ['deed_dim', 'actual_dim']) {
+    set(`${pre}_north`, ns[0]);
+    set(`${pre}_south`, ns[1] || ns[0]);
+    set(`${pre}_east`, ew[0]);
+    set(`${pre}_west`, ew[1] || ew[0]);
+  }
 
   // simple fallbacks between related fields
   set('property_location', rec.address);
@@ -227,11 +316,13 @@ const normalizeRecord = (input = {}) => {
   }
 
   if (!isNaN(total)) {
-    set('realisable_val_clean', money(total * 0.95));
-    set('distress_val_clean', money(total * 0.9));
+    const rf = 1 - toNumber(rec.realisable_pct) / 100;
+    const df = 1 - toNumber(rec.distress_pct) / 100;
+    set('realisable_val_clean', money(total * rf));
+    set('distress_val_clean', money(total * df));
     set('market_value', lacs(total));
-    set('realisable_value', lacs(total * 0.95));
-    set('distress_value', lacs(total * 0.9));
+    set('realisable_value', lacs(total * rf));
+    set('distress_value', lacs(total * df));
   }
   const gv = toNumber(rec.total_gv_clean);
   if (!isNaN(gv)) set('guideline_value', lacs(gv));
@@ -241,6 +332,9 @@ const normalizeRecord = (input = {}) => {
   if (!isNaN(mv)) set('market_value_in_words', rupeesInWords(mv * 100000));
   const dv = toNumber(rec.distress_value);
   if (!isNaN(dv)) set('distress_value_in_words', rupeesInWords(dv * 100000));
+
+  // plain numbers from Excel -> Indian-grouped amounts
+  for (const k of [...AMOUNT_KEYS, 'total_say', 'part_b_value', 'prevailing_market_rate']) if (!blank(rec[k])) rec[k] = formatPlainAmount(k, cleanAmount(rec[k]));
 
   // narrative sentences that depend on property type
   set('market_vs_guideline_note', `The Market Value is higher than the Guideline Value due to the well-developed ${useWord} locality and surrounding development.`);
