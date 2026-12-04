@@ -27,7 +27,7 @@ const canUseWordPdf = async (template) => {
 const { normalizeRecord, loadLetterhead } = require('../services/recordNormalizer');
 const defaultTemplates = require('../templates/defaultTemplates');
 const Template = require('../models/Template');
-const GenerationJob = require('../models/GenerationJob');
+const { logGeneration } = require('../services/historyService');
 const { getDBStatus } = require('../config/db');
 
 /**
@@ -166,6 +166,9 @@ const previewHtml = async (req, res) => {
   }
 };
 
+const logJob = (req, template, format, mode, records) =>
+  logGeneration({ username: req.user && req.user.username, template, format, mode, records });
+
 // PDF output never carries the yellow highlight (same as the Word file)
 const cleanForPdf = (tpl) => ({ ...tpl, htmlContent: stripHighlights(tpl.htmlContent) });
 
@@ -194,6 +197,7 @@ const generateSingle = async (req, res) => {
       );
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
       res.setHeader('Content-Length', docxBuffer.length);
+      logJob(req, template, 'docx', 'single', [record]);
       return res.end(docxBuffer);
     }
 
@@ -210,6 +214,7 @@ const generateSingle = async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.setHeader('Content-Length', pdfBuffer.length);
 
+    logJob(req, template, 'pdf', 'single', [record]);
     return res.end(pdfBuffer);
   } catch (error) {
     console.error('Error generating single document:', error);
@@ -246,6 +251,7 @@ const generateSingleDocxController = async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.setHeader('Content-Length', docxBuffer.length);
 
+    logJob(req, template, 'docx', 'single', [record]);
     return res.end(docxBuffer);
   } catch (error) {
     console.error('Error generating single Word document:', error);
@@ -281,6 +287,7 @@ const generateBatchZip = async (req, res) => {
       res.setHeader('Content-Disposition', `attachment; filename="${zipFileName}"`);
 
       const zipStream = await generateBatchDocxZipStream(template, finalRecords);
+      logJob(req, template, 'docx', 'batch', finalRecords);
       return zipStream.pipe(res);
     }
 
@@ -294,24 +301,7 @@ const generateBatchZip = async (req, res) => {
       : await generateBatchZipStream(cleanForPdf(template), finalRecords);
     zipStream.pipe(res);
 
-    // Save job history in background if DB is connected
-    if (getDBStatus()) {
-      GenerationJob.create({
-        jobId: `job_${Date.now()}`,
-        templateId: template.id || 'custom',
-        templateName: template.name || 'Custom Template',
-        totalRecords: finalRecords.length,
-        successCount: finalRecords.length,
-        records: finalRecords.map((r) => ({
-          name: r.name,
-          email: r.email,
-          phone: r.phone,
-          amount: r.amount,
-          address: r.address,
-          status: 'success',
-        })),
-      }).catch((e) => console.warn('Could not save job to DB:', e.message));
-    }
+    logJob(req, template, 'pdf', 'batch', finalRecords);
   } catch (error) {
     console.error('Error generating batch ZIP:', error);
     if (!res.headersSent) {
@@ -348,6 +338,7 @@ const generateBatchDocxZipController = async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${zipFileName}"`);
 
     const zipStream = await generateBatchDocxZipStream(template, finalRecords);
+    logJob(req, template, 'docx', 'batch', finalRecords);
     zipStream.pipe(res);
   } catch (error) {
     console.error('Error generating batch Word ZIP:', error);

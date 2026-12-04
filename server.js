@@ -14,6 +14,16 @@ const PORT = process.env.PORT || 5000;
 // Connect to MongoDB (with graceful fallback if not available)
 // After the DB connection attempt, make sure the first user exists
 connectDB()
+  .then(() => {
+    if (process.env.NODE_ENV === 'production') {
+      if (!getDBStatus()) {
+        console.warn('[Config] PRODUCTION without MongoDB: users, templates and history are saved to local files and may be lost on redeploy. Set MONGODB_URI.');
+      }
+      if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
+        console.warn('[Config] PRODUCTION without JWT_SECRET: set a long random JWT_SECRET so sessions survive restarts.');
+      }
+    }
+  })
   .then(seedUsers)
   .catch((e) => console.error('[Auth] Startup user setup failed:', e.message));
 
@@ -48,6 +58,7 @@ app.use('/api/auth', require('./routes/authRoutes'));
 // Everything below requires a signed-in user
 app.use('/api/templates', requireAuth, require('./routes/templateRoutes'));
 app.use('/api/pdf', requireAuth, require('./routes/pdfRoutes'));
+app.use('/api/history', requireAuth, require('./routes/historyRoutes'));
 
 // 404 Route Handler
 app.use((req, res, next) => {
